@@ -1,15 +1,29 @@
+import { getCustomHeaders } from "./configuration.js";
+
 export class LinkdingApi {
   constructor(configuration) {
     this.configuration = configuration;
+  }
+
+  /**
+   * Builds the headers for an API request, combining the headers required by
+   * the linkding API with any custom headers configured by the user. Custom
+   * headers are applied first, so that they can never override the headers
+   * that the extension relies on.
+   */
+  buildHeaders(additionalHeaders = {}) {
+    return {
+      ...getCustomHeaders(this.configuration),
+      Authorization: `Token ${this.configuration.token}`,
+      ...additionalHeaders,
+    };
   }
 
   async getBookmark(bookmarkId) {
     const configuration = this.configuration;
 
     return fetch(`${configuration.baseUrl}/api/bookmarks/${bookmarkId}/`, {
-      headers: {
-        Authorization: `Token ${configuration.token}`,
-      },
+      headers: this.buildHeaders(),
     }).then((response) => {
       if (response.status === 200) {
         return response.json();
@@ -30,10 +44,7 @@ export class LinkdingApi {
 
     return fetch(`${configuration.baseUrl}/api/bookmarks/?${queryString}`, {
       method: "POST",
-      headers: {
-        Authorization: `Token ${configuration.token}`,
-        "Content-Type": "application/json",
-      },
+      headers: this.buildHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(bookmark),
     }).then((response) => {
       if (response.status === 201) {
@@ -55,10 +66,7 @@ export class LinkdingApi {
 
     return fetch(`${configuration.baseUrl}/api/bookmarks/${bookmarkId}/`, {
       method: "DELETE",
-      headers: {
-        Authorization: `Token ${configuration.token}`,
-        "Content-Type": "application/json",
-      },
+      headers: this.buildHeaders({ "Content-Type": "application/json" }),
     }).then((response) => {
       if (response.status !== 204) {
         return Promise.reject(`Request error: ${response.statusText}`);
@@ -70,9 +78,7 @@ export class LinkdingApi {
     const configuration = this.configuration;
 
     return fetch(`${configuration.baseUrl}/api/tags/?limit=5000`, {
-      headers: {
-        Authorization: `Token ${configuration.token}`,
-      },
+      headers: this.buildHeaders(),
     }).then((response) => {
       if (response.status === 200) {
         return response.json().then((body) => body.results);
@@ -89,9 +95,7 @@ export class LinkdingApi {
     return fetch(
       `${configuration.baseUrl}/api/bookmarks/?q=${q}&limit=${limit}`,
       {
-        headers: {
-          Authorization: `Token ${configuration.token}`,
-        },
+        headers: this.buildHeaders(),
       },
     ).then((response) => {
       if (response.status === 200) {
@@ -108,9 +112,7 @@ export class LinkdingApi {
     url = encodeURIComponent(url);
 
     return fetch(`${configuration.baseUrl}/api/bookmarks/check/?url=${url}`, {
-      headers: {
-        Authorization: `Token ${configuration.token}`,
-      },
+      headers: this.buildHeaders(),
     }).then((response) => {
       if (response.status === 200) {
         return response.json();
@@ -125,9 +127,7 @@ export class LinkdingApi {
     const configuration = this.configuration;
 
     return fetch(`${configuration.baseUrl}/api/user/profile/`, {
-      headers: {
-        Authorization: `Token ${configuration.token}`,
-      },
+      headers: this.buildHeaders(),
     }).then((response) => {
       if (response.status === 200) {
         return response.json();
@@ -141,9 +141,7 @@ export class LinkdingApi {
   async testConnection() {
     const configuration = this.configuration;
     return fetch(`${configuration.baseUrl}/api/bookmarks/?limit=1`, {
-      headers: {
-        Authorization: `Token ${configuration.token}`,
-      },
+      headers: this.buildHeaders(),
     })
       .then((response) =>
         response.status === 200 ? response.json() : Promise.reject(response),

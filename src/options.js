@@ -1,5 +1,11 @@
 import { LitElement, html } from "lit";
-import { getConfiguration, saveConfiguration } from "./configuration.js";
+import {
+  getConfiguration,
+  saveConfiguration,
+  isReservedHeaderName,
+  isValidHeaderName,
+  isValidHeaderValue,
+} from "./configuration.js";
 import { LinkdingApi } from "./linkding.js";
 import { icons } from "./icons";
 
@@ -15,6 +21,8 @@ export class Options extends LitElement {
     precacheEnabled: { type: Boolean, state: true },
     closeAddBookmarkWindowOnSave: { type: Boolean, state: true },
     closeAddBookmarkWindowOnSaveMs: { type: Number, state: true },
+    customHeaders: { type: Array, state: true },
+    showHeaderValues: { type: Boolean, state: true },
     isSuccess: { type: Boolean, state: true },
     isError: { type: Boolean, state: true },
   };
@@ -31,6 +39,8 @@ export class Options extends LitElement {
     this.precacheEnabled = false;
     this.closeAddBookmarkWindowOnSave = false;
     this.closeAddBookmarkWindowOnSaveMs = 500;
+    this.customHeaders = [];
+    this.showHeaderValues = false;
     this.isSuccess = false;
     this.isError = false;
   }
@@ -58,6 +68,46 @@ export class Options extends LitElement {
     this.precacheEnabled = config.precacheEnabled;
     this.closeAddBookmarkWindowOnSave = config.closeAddBookmarkWindowOnSave;
     this.closeAddBookmarkWindowOnSaveMs = config.closeAddBookmarkWindowOnSaveMs;
+    this.customHeaders = (config.customHeaders || []).map((header) => ({
+      name: header.name || "",
+      value: header.value || "",
+    }));
+  }
+
+  getHeaderError(header) {
+    const name = (header.name || "").trim();
+    const value = (header.value || "").trim();
+
+    // Blank rows are ignored on save, so don't nag about them
+    if (!name && !value) return "";
+    if (!name) return "Enter a header name.";
+    if (!isValidHeaderName(name))
+      return "Header name contains invalid characters.";
+    if (isReservedHeaderName(name))
+      return "This header is set by the extension and can't be overridden.";
+    if (!value) return "Enter a header value.";
+    if (!isValidHeaderValue(value))
+      return "Header value contains invalid characters.";
+
+    return "";
+  }
+
+  hasHeaderErrors() {
+    return this.customHeaders.some((header) => !!this.getHeaderError(header));
+  }
+
+  handleHeaderChange(index, property, value) {
+    this.customHeaders = this.customHeaders.map((header, i) =>
+      i === index ? { ...header, [property]: value } : header,
+    );
+  }
+
+  handleAddHeader() {
+    this.customHeaders = [...this.customHeaders, { name: "", value: "" }];
+  }
+
+  handleRemoveHeader(index) {
+    this.customHeaders = this.customHeaders.filter((_, i) => i !== index);
   }
 
   async handleSubmit(e) {
@@ -73,12 +123,21 @@ export class Options extends LitElement {
       precacheEnabled: this.precacheEnabled,
       closeAddBookmarkWindowOnSave: this.closeAddBookmarkWindowOnSave,
       closeAddBookmarkWindowOnSaveMs: this.closeAddBookmarkWindowOnSaveMs,
+      // Drop rows that the user left empty
+      customHeaders: this.customHeaders
+        .map((header) => ({
+          name: (header.name || "").trim(),
+          value: (header.value || "").trim(),
+        }))
+        .filter((header) => header.name || header.value),
     };
 
     const testResult = await new LinkdingApi(config).testConnection(config);
 
     if (testResult) {
       await saveConfiguration(config);
+      // Reflect the cleaned up headers back into the form
+      this.customHeaders = config.customHeaders;
       this.isError = false;
       this.isSuccess = true;
     } else {
@@ -138,6 +197,88 @@ export class Options extends LitElement {
             your linkding settings page.
           </div>
         </div>
+        <div class="form-group">
+          <label class="form-label">Custom Headers</label>
+          <div class="custom-headers">
+            ${this.customHeaders.map((header, index) => {
+              const error = this.getHeaderError(header);
+              return html`
+                <div class="custom-header">
+                  <div class="custom-header-row">
+                    <input
+                      class="form-input ${error ? "is-error" : ""}"
+                      type="text"
+                      placeholder="Header name"
+                      aria-label="Header name"
+                      .value="${header.name}"
+                      @input="${(e) =>
+                        this.handleHeaderChange(index, "name", e.target.value)}"
+                    />
+                    <input
+                      class="form-input ${error ? "is-error" : ""}"
+                      type="${this.showHeaderValues ? "text" : "password"}"
+                      placeholder="Header value"
+                      aria-label="Header value"
+                      .value="${header.value}"
+                      @input="${(e) =>
+                        this.handleHeaderChange(
+                          index,
+                          "value",
+                          e.target.value,
+                        )}"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn-link"
+                      title="Remove header"
+                      aria-label="Remove header"
+                      @click="${() => this.handleRemoveHeader(index)}"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  ${error
+                    ? html`<div class="form-input-hint text-error">
+                        ${error}
+                      </div>`
+                    : ""}
+                </div>
+              `;
+            })}
+          </div>
+          <div class="custom-headers-actions">
+            <button
+              type="button"
+              class="btn btn-sm"
+              @click="${this.handleAddHeader}"
+            >
+              Add header
+            </button>
+            ${this.customHeaders.length
+              ? html`
+                  <label class="form-checkbox">
+                    <input
+                      type="checkbox"
+                      .checked="${this.showHeaderValues}"
+                      @change="${(e) =>
+                        this.handleInputChange(e, "showHeaderValues")}"
+                    />
+                    <i class="form-icon"></i>
+                    <span>Show values</span>
+                  </label>
+                `
+              : ""}
+          </div>
+          <div class="form-input-hint">
+            Additional HTTP headers to send with every request to your linkding
+            server. Useful when linkding sits behind a reverse proxy or an
+            identity-aware proxy that requires its own authentication, such as
+            Cloudflare Access service tokens (<samp>CF-Access-Client-Id</samp>
+            and <samp>CF-Access-Client-Secret</samp>). Leave empty if you
+            connect to linkding directly.
+          </div>
+        </div>
+
         <div class="form-group">
           <label class="form-label" for="input-default-tags"
             >Default Tags</label
@@ -345,7 +486,8 @@ export class Options extends LitElement {
           <button
             type="submit"
             class="btn btn-primary btn-wide ml-2"
-            ?disabled="${!(this.baseUrl && this.token)}"
+            ?disabled="${!(this.baseUrl && this.token) ||
+            this.hasHeaderErrors()}"
           >
             Save
           </button>

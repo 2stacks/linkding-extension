@@ -75,6 +75,42 @@ body {
     justify-content: flex-end;
     align-items: center;
   }
+
+  .custom-headers {
+    display: flex;
+    flex-direction: column;
+    gap: var(--unit-2);
+  }
+
+  .custom-headers:not(:empty) {
+    margin-bottom: var(--unit-2);
+  }
+
+  .custom-header-row {
+    display: flex;
+    align-items: center;
+    gap: var(--unit-2);
+
+    .form-input {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    button {
+      flex: none;
+    }
+  }
+
+  .custom-headers-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--unit-4);
+  }
+
+  .custom-headers-actions .form-checkbox {
+    margin: 0;
+    padding: 0 0 0 var(--unit-4);
+  }
 }
 
 .form-input {
